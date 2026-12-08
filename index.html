@@ -252,7 +252,7 @@ function decodeOne(s){const x=/^([0-3])([01])([0-6])(\d\d)(\d\d)([0-2])(\d\d)([0
  const hh=+x[4],mm=+x[5];if(hh>23||mm>59)return null;
  return {a:+x[1],g:+x[2],d:+x[3],hh,mm,w:+x[6],t:+x[7]-10,pay:+x[8],items}}
 function decodeAll(text){
- const out={};const re=/POS-([0-9a-z]{3}):([0-9a-z.\-]+)/gi;let m;
+ const out={};const re=/POS-([0-9a-z]{3,5}):([0-9a-z.\-]+)/gi;let m;
  while((m=re.exec(text))){const sid=m[1].toLowerCase();const ps=[];
   for(const s of m[2].toLowerCase().split('.')){const q=decodeOne(s);if(q)ps.push(q)}
   if(ps.length&&(!out[sid]||out[sid].length<ps.length))out[sid]=ps;}
@@ -286,7 +286,8 @@ function renderCart(){
  $('#btnCheckout').disabled=!ks.length||busy;
 }
 renderCart();
-let SID=store('sid');if(!SID){SID=Math.random().toString(36).slice(2,5).padEnd(3,'0');store('sid',SID)}
+// 生徒ID：5文字（約6000万通り）。3文字だとクラス内で重なることがあり、重なると片方のデータが消えてしまう
+let SID=store('sid');if(!SID){SID=Math.random().toString(36).slice(2,7).padEnd(5,'0');store('sid',SID)}
 let mine=[];try{mine=JSON.parse(store('mine')||'[]')}catch(e){mine=[]}
 function renderCode(){$('#myCount').textContent=mine.length;$('#myCode').value=mine.length?`POS-${SID}:`+mine.map(encodeP).join('.'):''}
 renderCode();
@@ -364,7 +365,7 @@ function saveDB(){store('db',JSON.stringify(DB))}
 let SDB={};
 async function pull(){
  try{const r=await fetch(GAS_URL+'?room='+encodeURIComponent(ROOM)+'&t='+Date.now());const j=await r.json();if(!j.ok)throw 0;
-  const n={};for(const [sid,code] of j.rows){const q=decodeOne(code);if(q&&/^[0-9a-z]{3}$/.test(sid))(n['@'+sid]=n['@'+sid]||[]).push(q)}
+  const n={};for(const [sid,code] of j.rows){const q=decodeOne(code);if(q&&/^[0-9a-z]{3,5}$/.test(sid))(n['@'+sid]=n['@'+sid]||[]).push(q)}
   const changed=JSON.stringify(n)!==JSON.stringify(SDB);SDB=n;
   const t=new Date();$('#liveMsg').style.color='var(--g)';$('#liveMsg').textContent=`${j.rows.length}件の買い物を取り込み済み（${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')}）`;
   if(changed&&$('#m_honbu').classList.contains('on'))renderHQ();}
@@ -382,7 +383,7 @@ if(LIVE){
    if(!j.ok){$('#liveMsg').style.color='var(--rd)';$('#liveMsg').textContent='消せませんでした（管理キーを確認）';return}
    SDB={};renderHQ();pull();}catch(e){$('#liveMsg').style.color='var(--rd)';$('#liveMsg').textContent='消せませんでした'}};
 }
-function idOf(sid,p){if(p.pay>=3)return 'M-'+String(hash(sid+'m')%9000000+1000000);if(p.pay===1)return 'JE-'+String(hash(sid+'e')%9000+1000);if(p.pay===2)return 'CC-****-'+String(hash(sid+'c')%9000+1000);return ''}
+function idOf(sid,p){if(p.pay>=3)return 'M-'+String(hash(sid+'m')%9000000+1000000);if(p.pay===1)return 'JE-'+String(hash(sid+'e')%90000000+10000000);if(p.pay===2)return 'CC-'+String(hash(sid+'c')%90000000+10000000);return ''}
 function allBaskets(){const bs=[];const M={...DB,...SDB};for(const sid in M)M[sid].forEach(p=>bs.push({sid,...p,id:idOf(sid,p),slot:slotOf(p.hh)}));bs.sort((a,b)=>a.d-b.d||(a.hh*60+a.mm)-(b.hh*60+b.mm));return bs}
 $('#btnImport').onclick=()=>{
  const got=decodeAll($('#pasteBox').value);const ks=Object.keys(got);
@@ -462,7 +463,7 @@ function renderHQ(){
   bs.forEach(b=>{const u=[...new Set(b.items.map(x=>x[0]))];u.forEach(i=>bc[i]++);for(let x=0;x<u.length;x++)for(let y=x+1;y<u.length;y++){const k=Math.min(u[x],u[y])+'-'+Math.max(u[x],u[y]);pc[k]=(pc[k]||0)+1}});
   const ps=Object.entries(pc).sort((a,b)=>b[1]-a[1]).slice(0,10);
   body.innerHTML=`<h2>🔗 同じレシートで一緒に買われた組み合わせ</h2>
-  ${ps.length?`<div class="pairs">${ps.map(([k,c])=>{const [a,b]=k.split('-').map(Number);const conf=Math.round(c/bc[a]*100);return `<div class="p"><span style="font-size:24px">${ITEMS[a].e}</span><b>${ITEMS[a].n}</b> と <span style="font-size:24px">${ITEMS[b].e}</span><b>${ITEMS[b].n}</b><span class="note">（${ITEMS[a].n}を買った人の${conf}%）</span><span class="n">${c}回</span></div>`}).join('')}</div>`:'<p>まだ2つ以上の商品を一緒に買ったデータがありません。</p>'}`;
+  ${ps.length?`<div class="pairs">${ps.map(([k,c])=>{const [a,b]=k.split('-').map(Number);const conf=Math.round(c/bc[a]*100);return `<div class="p"><span style="font-size:24px">${ITEMS[a].e}</span><b>${ITEMS[a].n}</b> と <span style="font-size:24px">${ITEMS[b].e}</span><b>${ITEMS[b].n}</b><span class="note">（${ITEMS[a].n}を買ったレシートの${conf}%）</span><span class="n">${c}回</span></div>`}).join('')}</div>`:'<p>まだ2つ以上の商品を一緒に買ったデータがありません。</p>'}`;
  }
  else if(hqView==='id'){
   const g={};bs.forEach(b=>{if(b.id)(g[b.id]=g[b.id]||[]).push(b)});
